@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>MARRO BROS - Remake</title>
+    <style>
+        :root {
+            --hud-bg: rgba(15, 23, 42, 0.62);
+            --hud-border: rgba(255, 255, 255, 0.16);
+            --accent: #facc15;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: #020617;
+            color: var(--text);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            touch-action: none;
+        }
+        .game-root {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: #020617;
+        }
+        #gameCanvas {
+            width: 100vw;
+            height: 100vh;
+            display: block;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            touch-action: none;
+        }
+        .hud-overlay {
+            position: fixed;
+            top: max(10px, env(safe-area-inset-top));
+            left: max(10px, env(safe-area-inset-left));
+            right: max(10px, env(safe-area-inset-right));
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 10px;
+            pointer-events: none;
+            z-index: 20;
+        }
+        .hud-stats {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            background: var(--hud-bg);
+            border: 1px solid var(--hud-border);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            padding: 6px 10px;
+            border-radius: 12px;
+            font-size: clamp(11px, 2vw, 13px);
+            font-weight: 800;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        }
+        .stat-pill { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+        .stat-coins { color: var(--accent); }
+        .stat-score { color: #f8fafc; }
+        .stat-zone {
+            color: #93c5fd;
+            font-size: 0.85em;
+            padding: 1px 6px;
+            border-radius: 999px;
+            background: rgba(37, 99, 235, 0.25);
+        }
+        .stat-fire {
+            color: #fdba74;
+            padding: 1px 6px;
+            border-radius: 999px;
+            background: rgba(234, 88, 12, 0.3);
+            display: none;
+        }
+        .stat-fire.visible { display: inline-flex; }
+        .hud-actions { display: flex; align-items: center; gap: 6px; pointer-events: auto; }
+        .ui-btn {
+            background: var(--hud-bg);
+            color: var(--text);
+            border: 1px solid var(--hud-border);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border-radius: 10px;
+            padding: 7px 10px;
+            font-size: clamp(11px, 2vw, 12px);
+            font-weight: 800;
+            cursor: pointer;
+            transition: transform 0.08s ease, background 0.15s ease;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+            font-family: inherit;
+        }
+        .ui-btn:hover { background: rgba(51, 65, 85, 0.82); }
+        .ui-btn:active { transform: scale(0.95); }
+        .ui-btn.active { background: rgba(37, 99, 235, 0.85); border-color: #93c5fd; }
+        .touch-controls {
+            position: fixed;
+            left: max(12px, env(safe-area-inset-left));
+            right: max(12px, env(safe-area-inset-right));
+            bottom: max(16px, env(safe-area-inset-bottom));
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            pointer-events: none;
+            z-index: 30;
+        }
+        .touch-controls.hidden { display: none; }
+                .touch-btn {
+            border: 2px solid rgba(255, 255, 255, 0.42);
+            background: rgba(15, 23, 42, 0.46);
+            backdrop-filter: blur(6px);
+            color: #fff;
+            font-weight: 900;
+            font-family: inherit;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+            touch-action: none;
+            cursor: pointer;
+        }
+        .dpad, .action-pad { display: flex; align-items: center; gap: 12px; pointer-events: auto; }
+        .dpad .touch-btn {
+            width: clamp(68px, 18vw, 88px);
+            height: clamp(68px, 18vw, 88px);
+            border-radius: 18px;
+            font-size: clamp(24px, 6.5vw, 32px);
+        }
+        .action-pad .touch-btn {
+            width: clamp(76px, 20vw, 96px);
+            height: clamp(76px, 20vw, 96px);
+            border-radius: 50%;
+            font-size: clamp(22px, 5.5vw, 28px);
+            flex-direction: column;
+            line-height: 1;
+        }
+        .action-pad .touch-btn small { font-size: 11px; font-weight: 800; opacity: 0.9; margin-top: 3px; }
+        .touch-btn.btn-a { background: rgba(22, 163, 74, 0.58); border-color: rgba(134, 239, 172, 0.72); }
+        .touch-btn.btn-b { background: rgba(234, 88, 12, 0.58); border-color: rgba(253, 186, 116, 0.72); }
+        .touch-btn.pressed { transform: scale(0.9); background: rgba(250, 204, 21, 0.75); border-color: #fef08a; color: #0f172a; }
+    </style>
+</head>
+<body>
+    <div class="game-root">
+        <canvas id="gameCanvas" width="426" height="240"></canvas>
+
+        <header class="hud-overlay">
+            <div class="hud-stats">
+                <span class="stat-pill stat-coins">🪙 <span id="coinsVal">0</span></span>
+                <span class="stat-pill stat-score">SCORE <span id="scoreVal">0</span></span>
+                <span class="stat-pill stat-zone" id="zoneVal">SUPERFICIE</span>
+                <span class="stat-pill stat-fire" id="fireVal">🔥 FUEGO</span>
+            </div>
+            <div class="hud-actions">
+                <button id="muteBtn" class="ui-btn" type="button" title="Silenciar/Activar audio">🔊</button>
+                <button id="mobileBtn" class="ui-btn active" type="button" title="Mostrar/Ocultar controles táctiles">📱</button>
+                <button id="fullscreenBtn" class="ui-btn" type="button" title="Pantalla completa">⛶</button>
+            </div>
+        </header>
+
+        <div id="touchControls" class="touch-controls">
+            <div class="dpad">
+                <button class="touch-btn" data-action="left" type="button">◀</button>
+                <button class="touch-btn" data-action="down" type="button">▼</button>
+                <button class="touch-btn" data-action="right" type="button">▶</button>
+            </div>
+            <div class="action-pad">
+                <button class="touch-btn btn-b" data-action="fire" type="button">B<small>FUEGO</small></button>
+                <button class="touch-btn btn-a" data-action="jump" type="button">A<small>SALTO</small></button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ===========================================
+        // AUDIO LOCAL EN LA MISMA CARPETA
+        // ===========================================
+        const jumpSound = new Audio('salto.wav');
+        const pipeSound = new Audio('tuberia.wav');
+        const backgroundMusic = new Audio('musica.wav');
+        backgroundMusic.loop = true;
+        backgroundMusic.volume = 0.45;
+
+        let isMuted = false;
+
+        function playJumpSound() {
+            if (isMuted) return;
+            jumpSound.currentTime = 0;
+            jumpSound.play().catch(() => {});
+        }
+
+        function playPipeSound() {
+            if (isMuted) return;
+            pipeSound.currentTime = 0;
+            pipeSound.play().catch(() => {});
+        }
+
+        function startMusic() {
+            if (isMuted) return;
+            if (backgroundMusic.paused) {
+                backgroundMusic.play().catch(() => {});
+            }
+        }
+
+        // ===========================================
+        // SPRITE PIXEL-ART ESTILO MARIO (16x16)
+        // ===========================================
+        const MARIO_IDLE = [
+            ".....RRRRR......",
+            "....RRRRRRRRR...",
+            "....BBBSSBS.....",
+            "...BSBSSSBSBBB..",
+            "...BSBBSSSBSBB..",
+            "...BBSSSSBBBB...",
+            ".....SSSSSSS....",
+            "....RRBRRR......",
+            "...RRRBRRBRRR...",
+            "..RRRRBBBBRRRR..",
+            "..SSRBYYYYBRSS..",
+            "..SSSBBBBBBSSS..",
+            "..SSBBBBBBBBSS..",
+            "....BBB..BBB....",
+            "...BBB....BBB...",
+            "..BBBB....BBBB.."
+        ];
+        const MARIO_RUN = [
+            ".....RRRRR......",
+            "....RRRRRRRRR...",
+            "....BBBSSBS.....",
+            "...BSBSSSBSBBB..",
+            "...BSBBSSSBSBB..",
+            "...BBSSSSBBBB...",
+            ".....SSSSSSS....",
+            "...RRRBRR.......",
+            "..RRRRBRRBRRR...",
+            ".SSRRRBBBBBBSS..",
+            "..SSRBYYYYBRS...",
+            "...SBBBBBBBB....",
+            "..BBBBBBBBBB....",
+            "..BB......BBB...",
+            ".BBB.......BBB..",
+            "................"
+        ];
+        const MARIO_JUMP = [
+            ".....RRRRR...SS.",
+            "....RRRRRRRRRSS.",
+            "....BBBSSBS..RR.",
+            "...BSBSSSBSBBR..",
+            "...BSBBSSSBSBR..",
+            "...BBSSSSBBBBR..",
+            ".....SSSSSSSR...",
+            "..RRRRBBRRRR....",
+            ".RRRRRBBBBBR....",
+            ".SSRRRYYYYB.....",
+            "..SSBBBBBBB.....",
+            "....BBBBBBBB....",
+            "...BBBB..BBBB...",
+            "..BBB.....BBBB..",
+            "................",
+            "................"
+        ];
+
+        function drawMarioSprite(x, y, frame, hasFire, facingLeft, scaleX, scaleY) {
+            const palette = hasFire ? {
+                'R': '#f8fafc', // traje blanco fuego
+                'B': '#dc2626', // peto rojo fuego
+                'S': '#f5cba7',
+                'Y': '#facc15'
+            } : {
+                'R': '#ef4444', // gorra y camisa roja
+                'B': '#1d4ed8', // peto azul
+                'S': '#f5cba7', // piel
+                'Y': '#facc15'  // botones amarillos
+            };
+
+            const grid = frame === 'jump' ? MARIO_JUMP : (frame === 'run' ? MARIO_RUN : MARIO_IDLE);
+            ctx.save();
+            ctx.translate(x + 8, y + 16);
+            ctx.scale(facingLeft ? -scaleX : scaleX, scaleY);
+            for (let r = 0; r < 16; r++) {
+                const row = grid[r];
+                for (let c = 0; c < 16; c++) {
+                    const ch = row[c];
+                    if (ch === '.') continue;
+                    ctx.fillStyle = palette[ch] || '#000';
+                    ctx.fillRect(c - 8, r - 16, 1, 1);
+                }
+            }
+            ctx.restore();
+        }
+
+        // ===========================================
+        // MOTOR DEL JUEGO (PANTALLA COMPLETA)
+        // ===========================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const coinsVal = document.getElementById('coinsVal');
+        const scoreVal = document.getElementById('scoreVal');
+        const zoneVal = document.getElementById('zoneVal');
+        const fireVal = document.getElementById('fireVal');
+        const muteBtn = document.getElementById('muteBtn');
+        const mobileBtn = document.getElementById('mobileBtn');
+        const fullscreenBtn = document.getElementById('fullscreenBtn');
+        const touchControls = document.getElementById('touchControls');
+
+        const TILE_SIZE = 16;
+        const LOGICAL_H = 240;
+        const GRAVITY = 0.5;
+        const JUMP_VELOCITY = -9;
+        const RUN_SPEED = 2.5;
+
+        let gameState = 'playing';
+        let currentZone = 'surface';
+        let cameraX = 0;
+        let lastGeneratedX = 0;
+        let coins = 0;
+        let score = 0;
+        let savedSurfaceX = 30;
+        const keys = {};
+        let canShoot = true;
+        let wonderTimer = 0;
+        let animClock = 0;
+        let mobileMode = true;
+        let touch = { left: false, right: false, down: false, jump: false, fire: false };
+        const activePointers = new Map();
+
+        let mario, surfaceBlocks, undergroundBlocks, clouds, enemies, fireballs, powerUps, floatingCoins, backgroundDecor, particles;
+
+        function resizeCanvas() {
+            const viewW = window.innerWidth;
+            const viewH = window.innerHeight;
+            const aspect = viewW / Math.max(1, viewH);
+            canvas.height = LOGICAL_H;
+            canvas.width = Math.max(256, Math.round(LOGICAL_H * aspect));
+            canvas.style.width = `${viewW}px`;
+            canvas.style.height = `${viewH}px`;
+            ctx.imageSmoothingEnabled = false;
+            if (Array.isArray(surfaceBlocks) && mario && mario.x + canvas.width + 300 > lastGeneratedX) {
+                generateWorld(lastGeneratedX + 600);
+            }
+        }
+
+        function spawnParticles(x, y, color, count = 6) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x, y,
+                    velX: (Math.random() - 0.5) * 3.5,
+                    velY: -1.5 - Math.random() * 2.5,
+                    life: 16 + Math.floor(Math.random() * 10),
+                    maxLife: 26,
+                    color,
+                    size: Math.random() < 0.5 ? 2 : 3
+                });
+            }
+        }
+
+        function resetGame() {
+            mario = {
+                x: 30, y: 100, width: 16, height: 16,
+                velX: 0, velY: 0, onGround: false,
+                facingLeft: false, hasFire: false, isWarping: false,
+                scaleX: 1, scaleY: 1, runPhase: 0
+            };
+            surfaceBlocks = [];
+            undergroundBlocks = [];
+            clouds = [];
+            enemies = [];
+            fireballs = [];
+            powerUps = [];
+            floatingCoins = [];
+            backgroundDecor = [];
+            particles = [];
+            cameraX = 0;
+            lastGeneratedX = 0;
+            coins = 0;
+            score = 0;
+            currentZone = 'surface';
+            generateWorld(Math.max(2000, canvas.width + 1200));
+            generateUnderground();
+            syncHud();
+        }
+
+        function generateWorld(limitX) {
+            const GROUND_Y = LOGICAL_H - TILE_SIZE;
+            while (lastGeneratedX < limitX) {
+                surfaceBlocks.push({
+                    x: lastGeneratedX, y: GROUND_Y, width: TILE_SIZE, height: TILE_SIZE,
+                    color: '#8B4513', type: 'ground', bumpY: 0
+                });
+                if (Math.random() < 0.1) {
+                    clouds.push({ x: lastGeneratedX, y: 24 + Math.random() * 56, width: 40, height: 18, speed: 0.12 + Math.random() * 0.12 });
+                }
+                const randDecor = Math.random();
+                if (randDecor < 0.60) {
+                    const typeRand = Math.random();
+                    if (typeRand < 0.4) backgroundDecor.push({ x: lastGeneratedX, y: GROUND_Y - 12, type: 'plant', phase: Math.random() * 5, color: '#2ecc71' });
+                    else if (typeRand < 0.7) backgroundDecor.push({ x: lastGeneratedX, y: GROUND_Y - 10, type: 'bush', phase: Math.random() * 5, color: '#27ae60' });
+                    else if (typeRand < 0.9) backgroundDecor.push({ x: lastGeneratedX, y: GROUND_Y - 30, type: 'tree', phase: Math.random() * 5, color: '#1e8449' });
+                    else backgroundDecor.push({ x: lastGeneratedX, y: GROUND_Y - 20, type: 'bg_pipe', phase: Math.random() * 5, color: '#2ecc71' });
+                }
+                const rand = Math.random();
+                if (rand < 0.12) {
+                    const isBlue = Math.random() < 0.4;
+                    surfaceBlocks.push({
+                        x: lastGeneratedX, y: GROUND_Y - 32, width: 32, height: 32,
+                        color: isBlue ? '#3498db' : '#2ecc71', type: isBlue ? 'warp_pipe' : 'pipe', bumpY: 0
+                    });
+                    enemies.push({
+                        x: lastGeneratedX + 60, y: GROUND_Y - 14, width: 14, height: 14,
+                        velX: -1.2, dead: false, stompTimer: 0, color: '#cc6600'
+                    });
+                } else if (rand < 0.25) {
+                    surfaceBlocks.push({
+                        x: lastGeneratedX, y: GROUND_Y - 64, width: TILE_SIZE, height: TILE_SIZE,
+                        color: '#f1c40f', type: 'q_block', used: false, bumpY: 0
+                    });
+                }
+                lastGeneratedX += TILE_SIZE;
+            }
+        }
+
+        function generateUnderground() {
+            for (let i = 0; i < 120; i++) {
+                undergroundBlocks.push({ x: i * TILE_SIZE, y: LOGICAL_H - TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, color: '#1a252f', type: 'ground', bumpY: 0 });
+                undergroundBlocks.push({ x: i * TILE_SIZE, y: 0, width: TILE_SIZE, height: TILE_SIZE, color: '#1a252f', type: 'ground', bumpY: 0 });
+                if (i > 10 && i % 8 === 0) {
+                    undergroundBlocks.push({ x: i * TILE_SIZE, y: LOGICAL_H - TILE_SIZE * 4, width: TILE_SIZE, height: TILE_SIZE, color: '#f1c40f', type: 'q_block', used: false, bumpY: 0 });
+                }
+            }
+            undergroundBlocks.push({ x: 700, y: LOGICAL_H - TILE_SIZE - 32, width: 32, height: 32, color: '#3498db', type: 'exit_pipe', bumpY: 0 });
+        }
+
+        function syncHud() {
+            coinsVal.textContent = coins;
+            scoreVal.textContent = score;
+            zoneVal.textContent = currentZone === 'surface' ? 'SUPERFICIE' : 'SUBTERRÁNEO';
+            fireVal.classList.toggle('visible', Boolean(mario && mario.hasFire));
+        }
+
+        function checkPipeWarp() {
+            if ((keys['ArrowDown'] || touch.down) && mario.onGround && !mario.isWarping) {
+                const blocks = currentZone === 'surface' ? surfaceBlocks : undergroundBlocks;
+                blocks.forEach(b => {
+                    if (Math.abs(mario.x - b.x) < 16) {
+                        if (b.type === 'warp_pipe' && currentZone === 'surface') {
+                            mario.isWarping = true;
+                            playPipeSound();
+                            savedSurfaceX = b.x;
+                            setTimeout(() => {
+                                currentZone = 'underground';
+                                mario.x = 50; mario.y = 20; cameraX = 0; mario.isWarping = false;
+                                syncHud();
+                            }, 500);
+                        } else if (b.type === 'exit_pipe' && currentZone === 'underground') {
+                            mario.isWarping = true;
+                            playPipeSound();
+                            setTimeout(() => {
+                                currentZone = 'surface';
+                                mario.x = savedSurfaceX + 32; mario.y = 100; cameraX = Math.max(0, mario.x - 100); mario.isWarping = false;
+                                syncHud();
+                            }, 500);
+                        }
+                    }
+                });
+            }
+        }
+
+        function updatePhysics() {
+            animClock += 0.12;
+            wonderTimer += 0.08;
+            clouds.forEach(c => {
+                c.x += c.speed || 0.15;
+                if (c.x > lastGeneratedX) c.x = cameraX - 60;
+            });
+            const blocks = currentZone === 'surface' ? surfaceBlocks : undergroundBlocks;
+            blocks.forEach(b => {
+                if (b.bumpY) {
+                    b.bumpY *= 0.72;
+                    if (Math.abs(b.bumpY) < 0.15) b.bumpY = 0;
+                }
+            });
+            if (mario.isWarping || gameState === 'win') return;
+
+            const wasOnGround = mario.onGround;
+            mario.velY += GRAVITY;
+            mario.x += mario.velX;
+            mario.y += mario.velY;
+            mario.onGround = false;
+
+            if (mario.y > LOGICAL_H) { resetGame(); return; }
+            const calculatedScore = Math.floor(mario.x / TILE_SIZE);
+            if (calculatedScore > score) score = calculatedScore;
+            if (score >= 999) { gameState = 'win'; backgroundMusic.pause(); }
+
+            blocks.forEach(b => {
+                if (mario.x < b.x + b.width && mario.x + mario.width > b.x && mario.y < b.y + b.height && mario.y + mario.height > b.y) {
+                    if (mario.velY > 0 && mario.y + mario.height - mario.velY <= b.y) {
+                        mario.y = b.y - mario.height; mario.velY = 0; mario.onGround = true;
+                        if (!wasOnGround) { mario.scaleX = 1.22; mario.scaleY = 0.8; }
+                    } else if (mario.velY < 0 && mario.y > b.y + b.height - 8) {
+                        b.bumpY = -4;
+                        if (b.type === 'q_block' && !b.used) {
+                            b.used = true; b.color = '#7f8c8d';
+                            if (Math.random() < 0.7) {
+                                coins++;
+                                floatingCoins.push({ x: b.x + 3, y: b.y - 20, width: 10, height: 14, collected: true, timer: 24, velY: -3, zone: currentZone });
+                                spawnParticles(b.x + 8, b.y, '#facc15', 6);
+                            } else {
+                                powerUps.push({ x: b.x, y: b.y - 16, width: 12, height: 12, velX: 1.2, velY: 0 });
+                                spawnParticles(b.x + 8, b.y, '#f87171', 6);
+                            }
+                        }
+                        mario.y = b.y + b.height; mario.velY = 0;
+                    } else if (mario.velX > 0) mario.x = b.x - mario.width;
+                    else if (mario.velX < 0) mario.x = b.x + b.width;
+                }
+            });
+
+            if (Math.abs(mario.velX) > 0.1 && mario.onGround) mario.runPhase += 0.32;
+            else mario.runPhase = 0;
+            mario.scaleX += (1 - mario.scaleX) * 0.22;
+            mario.scaleY += (1 - mario.scaleY) * 0.22;
+
+            floatingCoins.forEach((c, i) => {
+                if ((c.zone || 'surface') !== currentZone) return;
+                if (c.collected) {
+                    c.y += c.velY || 0; c.timer--;
+                    if (c.timer <= 0) floatingCoins.splice(i, 1);
+                }
+            });
+
+            powerUps.forEach((p, idx) => {
+                p.velY += GRAVITY; p.x += p.velX; p.y += p.velY;
+                blocks.forEach(b => {
+                    if (p.x < b.x + b.width && p.x + p.width > b.x && p.y < b.y + b.height && p.y + p.height > b.y) {
+                        if (p.velY > 0) { p.y = b.y - p.height; p.velY = 0; } else p.velX *= -1;
+                    }
+                });
+                if (mario.x < p.x + p.width && mario.x + mario.width > p.x && mario.y < p.y + p.height && mario.y + mario.height > p.y) {
+                    mario.hasFire = true;
+                    spawnParticles(p.x + 6, p.y + 6, '#fb923c', 10);
+                    powerUps.splice(idx, 1);
+                }
+            });
+
+            fireballs.forEach((f, i) => {
+                f.x += f.velX; f.y += f.velY; f.velY += 0.3;
+                blocks.forEach(b => {
+                    if (f.x < b.x + b.width && f.x + f.width > b.x && f.y < b.y + b.height && f.y + f.height > b.y) {
+                        f.velY = -3; f.bounces++;
+                        spawnParticles(f.x + 3, f.y + 3, '#fb923c', 2);
+                    }
+                });
+                if (f.bounces > 4 || f.x > cameraX + canvas.width || f.x < cameraX) fireballs.splice(i, 1);
+            });
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.velX; p.y += p.velY; p.velY += 0.2; p.life--;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            checkPipeWarp();
+            cameraX = Math.max(cameraX, mario.x - canvas.width / 2);
+            if (mario.x + canvas.width + 300 > lastGeneratedX) generateWorld(lastGeneratedX + 600);
+            syncHud();
+        }
+
+        function updateEnemies() {
+            if (currentZone !== 'surface' || gameState === 'win') return;
+            enemies.forEach(e => {
+                if (e.dead) { if (e.stompTimer > 0) e.stompTimer--; return; }
+                e.x += e.velX;
+                surfaceBlocks.forEach(b => {
+                    if (e.x < b.x + b.width && e.x + e.width > b.x && e.y + e.height > b.y) e.velX *= -1;
+                });
+                fireballs.forEach((f, fi) => {
+                    if (f.x < e.x + e.width && f.x + f.width > e.x && f.y < e.y + e.height && f.y + f.height > e.y) {
+                        e.dead = true; e.stompTimer = 0;
+                        spawnParticles(e.x + 7, e.y + 7, '#f97316', 8);
+                        fireballs.splice(fi, 1);
+                    }
+                });
+                if (mario.x < e.x + e.width && mario.x + mario.width > e.x && mario.y < e.y + e.height && mario.y + mario.height > e.y) {
+                    if (mario.velY > 0 && mario.y + mario.height < e.y + 10) {
+                        e.dead = true; e.stompTimer = 14;
+                        mario.velY = -6; mario.scaleX = 0.82; mario.scaleY = 1.24;
+                        spawnParticles(e.x + 7, e.y + 7, '#d97706', 8);
+                    } else resetGame();
+                }
+            });
+        }
+
+        function drawBlock(b) {
+            const by = b.y + (b.bumpY || 0);
+            if (b.type === 'ground') {
+                if (currentZone === 'surface') {
+                    ctx.fillStyle = '#8b4513'; ctx.fillRect(b.x, by, b.width, b.height);
+                    ctx.fillStyle = '#22c55e'; ctx.fillRect(b.x, by, b.width, 4);
+                    ctx.fillStyle = '#a16207'; ctx.fillRect(b.x + 2, by + 6, 5, 4); ctx.fillRect(b.x + 9, by + 11, 5, 4);
+                } else {
+                    ctx.fillStyle = '#1e293b'; ctx.fillRect(b.x, by, b.width, b.height);
+                    ctx.strokeStyle = '#334155'; ctx.strokeRect(b.x + 0.5, by + 0.5, b.width - 1, b.height - 1);
+                }
+            } else if (b.type === 'warp_pipe' || b.type === 'pipe' || b.type === 'exit_pipe') {
+                const isBlue = b.type === 'warp_pipe' || b.type === 'exit_pipe';
+                const base = isBlue ? '#2563eb' : '#16a34a';
+                const light = isBlue ? '#60a5fa' : '#4ade80';
+                const dark = isBlue ? '#1e3a8a' : '#14532d';
+                ctx.fillStyle = base; ctx.fillRect(b.x + 2, by + 6, b.width - 4, b.height - 6);
+                ctx.fillStyle = light; ctx.fillRect(b.x + 5, by + 6, 5, b.height - 6);
+                ctx.fillStyle = dark; ctx.fillRect(b.x + b.width - 6, by + 6, 4, b.height - 6);
+                ctx.fillStyle = base; ctx.fillRect(b.x - 1, by, b.width + 2, 7);
+                ctx.fillStyle = light; ctx.fillRect(b.x + 2, by + 1, 6, 5);
+                ctx.fillStyle = dark; ctx.fillRect(b.x + b.width - 4, by + 1, 5, 5);
+            } else if (b.type === 'q_block') {
+                if (!b.used) {
+                    const pulse = 0.5 + 0.5 * Math.sin(animClock * 0.7 + b.x * 0.1);
+                    ctx.fillStyle = pulse > 0.5 ? '#facc15' : '#eab308'; ctx.fillRect(b.x, by, b.width, b.height);
+                    ctx.fillStyle = '#fef08a'; ctx.fillRect(b.x, by, b.width, 2);
+                    ctx.fillStyle = '#a16207'; ctx.fillRect(b.x, by + b.height - 2, b.width, 2);
+                    ctx.fillStyle = '#fff'; ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center';
+                    ctx.fillText('?', b.x + b.width / 2, by + 12);
+                } else {
+                    ctx.fillStyle = '#64748b'; ctx.fillRect(b.x, by, b.width, b.height);
+                }
+            }
+        }
+
+        function draw() {
+            if (gameState === 'win') {
+                ctx.fillStyle = '#020617'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#facc15'; ctx.font = 'bold 20px monospace'; ctx.textAlign = 'center';
+                ctx.fillText('¡ENHORABUENA!', canvas.width / 2, canvas.height / 2 - 8);
+                ctx.fillStyle = '#f8fafc'; ctx.font = '11px monospace';
+                ctx.fillText(`SCORE: ${score}   MONEDAS: ${coins}`, canvas.width / 2, canvas.height / 2 + 14);
+                ctx.fillStyle = '#94a3b8';
+                ctx.fillText('TOCA O HAZ CLIC PARA REINICIAR', canvas.width / 2, canvas.height / 2 + 36);
+                return;
+            }
+            const bgGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            if (currentZone === 'surface') {
+                bgGrad.addColorStop(0, '#2563eb');
+                bgGrad.addColorStop(0.65, '#60a5fa');
+                bgGrad.addColorStop(1, '#bae6fd');
+            } else {
+                bgGrad.addColorStop(0, '#020617');
+                bgGrad.addColorStop(1, '#0f172a');
+            }
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+            ctx.translate(-Math.floor(cameraX), 0);
+
+            if (currentZone === 'surface') {
+                clouds.forEach(c => {
+                    if (c.x + c.width < cameraX - 30 || c.x > cameraX + canvas.width + 30) return;
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+                    ctx.beginPath();
+                    ctx.ellipse(c.x + c.width / 2, c.y + c.height / 2, c.width / 2, c.height / 2, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+                backgroundDecor.forEach(d => {
+                    if (d.x < cameraX - 40 || d.x > cameraX + canvas.width + 40) return;
+                    const offset = Math.sin(wonderTimer + d.phase) * 6;
+                    const bounce = Math.abs(Math.cos(wonderTimer * 0.8 + d.phase)) * -5;
+                    ctx.fillStyle = d.color;
+                    if (d.type === 'plant') {
+                        ctx.fillRect(d.x + 4 + offset * 0.4, d.y + 6 + bounce, 2, 8);
+                        ctx.beginPath(); ctx.arc(d.x + 5 + offset, d.y + 4 + bounce, 5, 0, Math.PI * 2); ctx.fill();
+                    } else if (d.type === 'bush') {
+                        ctx.beginPath(); ctx.ellipse(d.x + 8 + offset, d.y + 6 + bounce, 14, 9, 0, 0, Math.PI * 2); ctx.fill();
+                    } else if (d.type === 'tree') {
+                        ctx.fillStyle = '#5d4037'; ctx.fillRect(d.x + 6 + offset * 0.2, d.y + 8, 4, 22);
+                        ctx.fillStyle = d.color; ctx.beginPath(); ctx.arc(d.x + 8 + offset, d.y + 4 + bounce, 14, 0, Math.PI * 2); ctx.fill();
+                    } else if (d.type === 'bg_pipe') {
+                        ctx.fillStyle = '#16a34a'; ctx.fillRect(d.x + offset, d.y + bounce, 18, 22);
+                        ctx.fillStyle = '#22c55e'; ctx.fillRect(d.x - 2 + offset, d.y + bounce, 22, 6);
+                    }
+                });
+            }
+
+            const blocks = currentZone === 'surface' ? surfaceBlocks : undergroundBlocks;
+            blocks.forEach(b => {
+                if (b.x + b.width < cameraX - 24 || b.x > cameraX + canvas.width + 24) return;
+                drawBlock(b);
+            });
+
+            floatingCoins.forEach(c => {
+                if ((c.zone || 'surface') === currentZone) {
+                    const spinW = Math.max(2, Math.abs(Math.cos(animClock * 1.6)) * c.width);
+                    ctx.fillStyle = '#facc15';
+                    ctx.beginPath(); ctx.ellipse(c.x + c.width / 2, c.y + c.height / 2, spinW / 2, c.height / 2, 0, 0, Math.PI * 2); ctx.fill();
+                }
+            });
+
+            powerUps.forEach(p => {
+                ctx.fillStyle = '#ef4444'; ctx.fillRect(p.x, p.y, p.width, p.height);
+                ctx.fillStyle = '#fef08a'; ctx.fillRect(p.x + 2, p.y + 2, 3, 3); ctx.fillRect(p.x + 7, p.y + 6, 3, 3);
+            });
+
+            fireballs.forEach(f => {
+                ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.arc(f.x + 3, f.y + 3, 3.5, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(f.x + 3, f.y + 3, 1.5, 0, Math.PI * 2); ctx.fill();
+            });
+
+            if (currentZone === 'surface') {
+                enemies.forEach(e => {
+                    if (e.x + e.width < cameraX - 20 || e.x > cameraX + canvas.width + 20) return;
+                    if (e.dead && e.stompTimer > 0) {
+                        ctx.fillStyle = e.color; ctx.fillRect(e.x, e.y + e.height - 4, e.width, 4); return;
+                    }
+                    if (!e.dead) {
+                        ctx.fillStyle = e.color; ctx.fillRect(e.x, e.y + 2, e.width, e.height - 4);
+                        ctx.fillStyle = '#92400e'; ctx.fillRect(e.x + 1, e.y, e.width - 2, 4);
+                        ctx.fillStyle = '#fff'; ctx.fillRect(e.x + 2, e.y + 4, 3, 3); ctx.fillRect(e.x + 9, e.y + 4, 3, 3);
+                        ctx.fillStyle = '#000'; ctx.fillRect(e.x + 3, e.y + 5, 1, 2); ctx.fillRect(e.x + 10, e.y + 5, 1, 2);
+                        const step = Math.sin(wonderTimer * 3) > 0 ? 1 : 0;
+                        ctx.fillStyle = '#451a03'; ctx.fillRect(e.x + step, e.y + e.height - 2, 5, 2); ctx.fillRect(e.x + 8 - step, e.y + e.height - 2, 5, 2);
+                    }
+                });
+            }
+
+            particles.forEach(p => {
+                ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+                ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, p.size, p.size);
+            });
+            ctx.globalAlpha = 1;
+
+            if (!mario.isWarping) {
+                const frame = !mario.onGround ? 'jump' : (Math.abs(mario.velX) > 0.1 && Math.sin(mario.runPhase) > 0 ? 'run' : 'idle');
+                drawMarioSprite(mario.x, mario.y, frame, mario.hasFire, mario.facingLeft, mario.scaleX, mario.scaleY);
+            }
+            ctx.restore();
+        }
+
+        function handleInput() {
+            if (gameState === 'win') return;
+            mario.velX = 0;
+            if (keys['ArrowRight'] || keys['KeyD'] || touch.right) { mario.velX = RUN_SPEED; mario.facingLeft = false; startMusic(); }
+            if (keys['ArrowLeft'] || keys['KeyA'] || touch.left) { mario.velX = -RUN_SPEED; mario.facingLeft = true; startMusic(); }
+            if ((keys['Space'] || keys['ArrowUp'] || touch.jump) && mario.onGround) {
+                mario.velY = JUMP_VELOCITY; mario.onGround = false; mario.scaleX = 0.82; mario.scaleY = 1.24;
+                playJumpSound(); touch.jump = false; startMusic();
+            }
+            if ((keys['KeyK'] || touch.fire) && mario.hasFire && canShoot) {
+                fireballs.push({
+                    x: mario.facingLeft ? mario.x - 5 : mario.x + 16,
+                    y: mario.y + 5, width: 6, height: 6,
+                    velX: mario.facingLeft ? -4 : 4, velY: 2, bounces: 0
+                });
+                canShoot = false; if (touch.fire) touch.fire = false; startMusic();
+            }
+        }
+
+        function setMobileMode(enabled) {
+            mobileMode = enabled;
+            mobileBtn.classList.toggle('active', mobileMode);
+            touchControls.classList.toggle('hidden', !mobileMode);
+        }
+        function recomputeTouchState() {
+            touch.left = false; touch.right = false; touch.down = false;
+            for (const action of activePointers.values()) {
+                if (action === 'left') touch.left = true;
+                if (action === 'right') touch.right = true;
+                if (action === 'down') touch.down = true;
+            }
+        }
+        touchControls.querySelectorAll('.touch-btn').forEach(btn => {
+            const action = btn.dataset.action;
+            btn.addEventListener('pointerdown', (e) => {
+                e.preventDefault(); startMusic(); btn.setPointerCapture?.(e.pointerId);
+                btn.classList.add('pressed'); activePointers.set(e.pointerId, action); recomputeTouchState();
+                if (action === 'jump') touch.jump = true;
+                if (action === 'fire') { touch.fire = true; canShoot = true; }
+            });
+            const release = (e) => { btn.classList.remove('pressed'); activePointers.delete(e.pointerId); recomputeTouchState(); };
+            btn.addEventListener('pointerup', release);
+            btn.addEventListener('pointercancel', release);
+            btn.addEventListener('lostpointercapture', release);
+        });
+
+        canvas.addEventListener('pointerdown', () => {
+            startMusic();
+            if (gameState === 'win') { resetGame(); gameState = 'playing'; }
+        });
+        muteBtn.addEventListener('click', () => {
+            isMuted = !isMuted;
+            if (isMuted) { backgroundMusic.pause(); muteBtn.textContent = '🔇'; }
+            else { muteBtn.textContent = '🔊'; startMusic(); }
+        });
+        mobileBtn.addEventListener('click', () => setMobileMode(!mobileMode));
+        fullscreenBtn.addEventListener('click', () => {
+            if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+            else document.exitFullscreen?.().catch(() => {});
+        });
+        document.addEventListener('fullscreenchange', () => {
+            fullscreenBtn.classList.toggle('active', Boolean(document.fullscreenElement));
+            resizeCanvas();
+        });
+        window.addEventListener('resize', resizeCanvas);
+        document.addEventListener('keydown', (e) => { keys[e.code] = true; startMusic(); });
+        document.addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyK') canShoot = true; });
+
+        function gameLoop() { handleInput(); updatePhysics(); updateEnemies(); draw(); requestAnimationFrame(gameLoop); }
+        resizeCanvas();
+        resetGame();
+        gameLoop();
+    </script>
+</body>
+</html>
